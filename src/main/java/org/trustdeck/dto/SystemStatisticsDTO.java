@@ -91,6 +91,7 @@ public class SystemStatisticsDTO {
         /**
          * The number of records in the table: exact when {@link #recordCountExact} is {@code true}, otherwise
          * PostgreSQL's live-row estimate ({@code pg_stat_user_tables.n_live_tup}), which needs no table scan.
+         * The pseudonym table is always exact, since its count comes from the pseudonym counters.
          */
         private long recordCount;
 
