@@ -54,7 +54,8 @@ public class SystemController {
      * Retrieves current system statistics.
      *
      * Row counts are cheap live-row estimates unless {@code exact=true} is given, which
-     * counts every table completely and can take long on large tables.
+     * counts every table completely and can take long on large tables. The pseudonym table
+     * is always counted exactly from the pseudonym counters, without a scan.
      *
      * @param exact (optional) whether to count every table exactly; defaults to {@code false}
      * @param responseContentType the requested response content type

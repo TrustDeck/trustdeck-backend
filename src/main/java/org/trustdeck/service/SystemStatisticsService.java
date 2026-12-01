@@ -46,6 +46,9 @@ import org.trustdeck.dto.SystemStatisticsDTO.DatabaseInfo;
 import org.trustdeck.dto.SystemStatisticsDTO.JvmMemoryInfo;
 import org.trustdeck.dto.SystemStatisticsDTO.TableInfo;
 
+import static org.trustdeck.jooq.generated.Tables.DOMAIN_PSEUDONYM_COUNTS;
+import static org.trustdeck.jooq.generated.Tables.PSEUDONYM;
+
 /**
  * Provides database, build, connection-pool, and JVM statistics.
  *
@@ -129,8 +132,9 @@ public class SystemStatisticsService {
      *
      * Requires PostgreSQL (see the class documentation). Without {@code exact}, row counts are
      * PostgreSQL's live-row estimates from the activity statistics, which cost no table access; this keeps frequent sampling cheap
-     * even for tables with hundreds of millions of rows. With {@code exact}, every table is
-     * counted with {@code COUNT(*)}, which scans each table completely.
+     * even for tables with hundreds of millions of rows. The pseudonym table is the exception: its
+     * count always comes exactly from the pseudonym counters, which costs no scan either. With
+     * {@code exact}, every other table is counted with {@code COUNT(*)}, which scans it completely.
      *
      * @param exact whether to count every table exactly
      * @return the system statistics
@@ -168,10 +172,12 @@ public class SystemStatisticsService {
         for (Map.Entry<Long, TableIdentity> entry : identities.entrySet()) {
             TableIdentity identity = entry.getValue();
             long[] tuples = tupleStatistics.getOrDefault(entry.getKey(), new long[2]);
-            long count = exact ? dsl.fetchCount(DSL.table(DSL.name(identity.schemaName(), identity.tableName()))) : tuples[0];
+            boolean counted = isPseudonymTable(identity);
+            long count = counted ? countPseudonyms()
+                    : exact ? dsl.fetchCount(DSL.table(DSL.name(identity.schemaName(), identity.tableName()))) : tuples[0];
             TableSize size = sizesByRoot.getOrDefault(entry.getKey(), new TableSize(0, 0, 0, 0));
             
-            tables.add(new TableInfo(identity.schemaName(), identity.tableName(), count, exact,
+            tables.add(new TableInfo(identity.schemaName(), identity.tableName(), count, exact || counted,
                     size.tableSizeBytes(), size.indexSizeBytes(), size.toastSizeBytes(), size.totalRelationSizeBytes(),
                     tuples[1]));
         }
@@ -202,6 +208,29 @@ public class SystemStatisticsService {
         
         return new SystemStatisticsDTO(new ApplicationInfo(version, commit),
                 new DatabaseInfo(databaseTime, databaseSize, tables), connectionPool, jvmMemory);
+    }
+
+    /**
+     * Checks whether a table is the pseudonym table, whose rows are counted by the pseudonym counters.
+     *
+     * @param identity the table
+     * @return {@code true} for the pseudonym table
+     */
+    private static boolean isPseudonymTable(TableIdentity identity) {
+        return PSEUDONYM.getSchema().getName().equals(identity.schemaName()) && PSEUDONYM.getName().equals(identity.tableName());
+    }
+
+    /**
+     * Counts all pseudonyms exactly without scanning the pseudonym table: the counted pseudonyms of
+     * all domains plus the pseudonyms without a domain, which the counters leave out and which are
+     * found through the indexes on the domain.
+     *
+     * @return the number of rows in the pseudonym table
+     */
+    private long countPseudonyms() {
+        Long counted = dsl.select(DSL.sum(DOMAIN_PSEUDONYM_COUNTS.RECORD_COUNT)).from(DOMAIN_PSEUDONYM_COUNTS).fetchOne(0, Long.class);
+        
+        return (counted == null ? 0 : counted) + dsl.fetchCount(PSEUDONYM, PSEUDONYM.DOMAINID.isNull());
     }
 
     /**

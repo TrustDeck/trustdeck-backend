@@ -435,8 +435,17 @@ public class TestsStatisticsServiceIT extends AssertWebRequestService {
                 get("/api/system/statistics"), null, null, getAccessToken());
         SystemStatisticsDTO estimated = applySingleJsonContentToClass(estimatedResponse.getContentAsString(), SystemStatisticsDTO.class);
         assertEquals(statistics.getDatabase().getTables().size(), estimated.getDatabase().getTables().size());
-        assertTrue(estimated.getDatabase().getTables().stream().allMatch(table -> !table.isRecordCountExact()
-                && table.getRecordCount() >= 0 && table.getInsertedRecordCount() != null && table.getInsertedRecordCount() >= 0));
+        assertTrue(estimated.getDatabase().getTables().stream().filter(table -> !"pseudonym".equals(table.getTableName()))
+                .allMatch(table -> !table.isRecordCountExact() && table.getRecordCount() >= 0
+                && table.getInsertedRecordCount() != null && table.getInsertedRecordCount() >= 0));
+
+        // The pseudonym table is counted exactly from the counters, even without exact
+        SystemStatisticsDTO.TableInfo pseudonyms = estimated.getDatabase().getTables().stream()
+                .filter(table -> "pseudonym".equals(table.getTableName())).findFirst().orElseThrow();
+        assertTrue(pseudonyms.isRecordCountExact());
+        assertEquals(dsl.fetchCount(PSEUDONYM), pseudonyms.getRecordCount());
+        assertEquals(statistics.getDatabase().getTables().stream().filter(table -> "pseudonym".equals(table.getTableName()))
+                .findFirst().orElseThrow().getRecordCount(), pseudonyms.getRecordCount());
 
         assertNotFoundRequest("legacyTableStorageRemoved", get("/api/tables/project/storage"), null, null, getAccessToken());
     }
