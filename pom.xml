@@ -10,7 +10,7 @@
         <disruptor.version>3.4.4</disruptor.version>
         <blake3.version>0.2.2</blake3.version>
         <lz4.version>1.11.4</lz4.version>
-        <springdoc.version>3.1.1</springdoc.version>
+        <springdoc.version>3.2.1</springdoc.version>
         <commons-io.version>2.22.0</commons-io.version>
         <json-schema-validator.version>3.0.8</json-schema-validator.version>
         <jar.finalName>trustdeck</jar.finalName>
@@ -19,14 +19,14 @@
 
     <groupId>org.trustdeck</groupId>
     <artifactId>trustdeck</artifactId>
-    <version>v2.12.1</version>
+    <version>v2.12.2</version>
     <packaging>jar</packaging>
     <name>trustdeck</name>
 
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.2.0</version>
         <relativePath/> <!-- Lookup parent from repository. -->
     </parent>
 
