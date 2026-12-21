@@ -41,6 +41,9 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile_Keycloak_dev
+      args:
+        # The realm template is copied into the image as <realm>-realm.json
+        KEYCLOAK_REALM_NAME: ${KEYCLOAK_REALM_NAME:?Set KEYCLOAK_REALM_NAME in trustdeck.env}
       no_cache: true
     image: keycloak-dev:latest
     depends_on:
@@ -81,8 +84,5 @@ services:
       - "8081:8080"
       - "8443:8443"
     volumes:
-      # Imported on every start if the realm does not exist yet; an existing realm is never changed.
-      # Keycloak requires the file name <realm>-realm.json.
-      - ../src/main/resources/keycloak-realm/realm-template.json:/opt/keycloak/data/import/${KEYCLOAK_REALM_NAME}-realm.json:ro
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro

@@ -47,6 +47,8 @@ services:
         RSA_CRT_FILE_PATH: ${RSA_CRT_PATH}
         ECC_CRT_FILE_PATH: ${ECC_CRT_PATH}
         ORGANIZATION_CA_PEM_FILE_PATH: ${ORGANIZATION_CA_PEM_PATH}
+        # The realm template is copied into the image as <realm>-realm.json
+        KEYCLOAK_REALM_NAME: ${KEYCLOAK_REALM_NAME:?Set KEYCLOAK_REALM_NAME in trustdeck.env}
         http_proxy: ${HTTP_PROXY}
         https_proxy: ${HTTPS_PROXY}
         no_proxy: ${NO_PROXY}
@@ -95,9 +97,6 @@ services:
       - "8443:8443"
       - "9000:9000" # enables healthcheck
     volumes:
-      # Imported on every start if the realm does not exist yet; an existing realm is never changed.
-      # Keycloak requires the file name <realm>-realm.json.
-      - ../src/main/resources/keycloak-realm/realm-template.json:/opt/keycloak/data/import/${KEYCLOAK_REALM_NAME}-realm.json:ro
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
 
