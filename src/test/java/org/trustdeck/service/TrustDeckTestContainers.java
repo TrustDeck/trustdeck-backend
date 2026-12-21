@@ -30,8 +30,10 @@ import org.testcontainers.utility.MountableFile;
 
 /**
  * Provides the PostgreSQL and Keycloak containers for the integration tests.
- * The containers are started once per test run and are initialized with the
- * example databases from {@code src/main/resources/db}.
+ * The containers are started once per test run. PostgreSQL is initialized with the
+ * scripts from {@code src/main/resources/db}, Keycloak imports the realm from
+ * {@code src/main/resources/keycloak-realm} and the test users from
+ * {@code src/test/resources/keycloak-realm}.
  *
  * Set the environment variable {@code TRUSTDECK_TESTS_USE_LOCAL_CONTAINERS=true}
  * to run the tests against the locally running development containers instead
@@ -44,27 +46,27 @@ public final class TrustDeckTestContainers {
     /** The name of the environment variable that switches to the locally running containers. */
     private static final String USE_LOCAL_CONTAINERS = "TRUSTDECK_TESTS_USE_LOCAL_CONTAINERS";
 
-    /** The PostgreSQL image; matches the version the example databases were dumped from. */
+    /** The PostgreSQL image; matches the version the TrustDeck schema was dumped from. */
     private static final String POSTGRES_IMAGE = "postgres:17.4";
 
-    /** The Keycloak image; matches the version of the example Keycloak database. */
-    private static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.4.7";
+    /** The Keycloak image; matches the version pinned in the Docker setup. */
+    private static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8.2";
 
-    /** The database user; the example databases are owned by this user. */
+    /** The database user; owns the TrustDeck and the Keycloak database. */
     private static final String DATABASE_USER = "trustdeck-manager";
 
     /** The database password used inside the test containers. */
     private static final String DATABASE_PASSWORD = "trustdeck-test";
 
-    /** The Keycloak realm from the example Keycloak database. */
+    /** The Keycloak realm from the realm file. */
     private static final String REALM = "development";
 
-    /** The Keycloak client from the example Keycloak database. */
+    /** The Keycloak client from the realm file. */
     private static final String CLIENT_ID = "trustdeck";
 
     /** 
-     * The secret of the Keycloak client. It is generated for every test run and replaces the
-     * public secret of the example Keycloak database, just like during a regular installation.
+     * The secret of the Keycloak client. It is generated for every test run and set by the
+     * realm import, just like during a regular installation.
      */
     private static final String CLIENT_SECRET = UUID.randomUUID().toString();
 
@@ -82,13 +84,9 @@ public final class TrustDeckTestContainers {
             .withUsername(DATABASE_USER)
             .withPassword(DATABASE_PASSWORD)
             .withCopyFileToContainer(MountableFile.forClasspathResource("db/trustdeck-example.sql"), "/docker-entrypoint-initdb.d/1-trustdeck-example.sql")
-            .withCopyFileToContainer(MountableFile.forClasspathResource("db/keycloak-example.sql"), "/docker-entrypoint-initdb.d/2-keycloak-example.sql")
-            .withCopyFileToContainer(MountableFile.forClasspathResource("db/keycloak-rotate-client-secret.sh", 0755), "/docker-entrypoint-initdb.d/3-keycloak-rotate-client-secret.sh")
-            .withEnv("KEYCLOAK_CLIENT_ID", CLIENT_ID)
-            .withEnv("KEYCLOAK_CLIENT_SECRET", CLIENT_SECRET)
-            .withEnv("KEYCLOAK_REALM_NAME", REALM);
+            .withCopyFileToContainer(MountableFile.forClasspathResource("db/keycloak-create-database.sh", 0755), "/docker-entrypoint-initdb.d/2-keycloak-create-database.sh");
 
-    /** The Keycloak container using the Keycloak database from the database container. */
+    /** The Keycloak container using the Keycloak database from the database container. It imports the realm and the test users. */
     private static final GenericContainer<?> KEYCLOAK = new GenericContainer<>(KEYCLOAK_IMAGE)
             .withNetwork(NETWORK)
             .dependsOn(POSTGRES)
@@ -98,7 +96,10 @@ public final class TrustDeckTestContainers {
             .withEnv("KC_DB_PASSWORD", DATABASE_PASSWORD)
             .withEnv("KC_DB_SCHEMA", "public")
             .withEnv("KC_HOSTNAME_STRICT", "false")
-            .withCommand("start-dev")
+            .withEnv("KEYCLOAK_CLIENT_SECRET", CLIENT_SECRET)
+            .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak-realm/development-realm.json"), "/opt/keycloak/data/import/development-realm.json")
+            .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak-realm/development-users-0.json"), "/opt/keycloak/data/import/development-users-0.json")
+            .withCommand("start-dev", "--import-realm")
             .withExposedPorts(8080)
             .waitingFor(Wait.forHttp("/realms/" + REALM).forPort(8080).withStartupTimeout(Duration.ofMinutes(3)));
 

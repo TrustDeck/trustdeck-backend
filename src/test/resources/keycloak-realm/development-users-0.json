@@ -1,0 +1,40 @@
+{
+  "realm": "development",
+  "users": [
+    {
+      "id": "3dfb6717-3def-493b-a237-b7345fc42718",
+      "username": "test",
+      "enabled": true,
+      "emailVerified": false,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/Human"
+      ]
+    },
+    {
+      "id": "2719369c-4354-4303-aab3-a5f43a9aa4d6",
+      "username": "test2",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Brandon",
+      "lastName": "Sanderson",
+      "email": "testtest@test.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-development"
+      ]
+    }
+  ]
+}
