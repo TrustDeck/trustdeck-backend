@@ -69,7 +69,8 @@ services:
       # Temporary administrator, created on the first start only
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME:?Set KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME in trustdeck.env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:?Set KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD in trustdeck.env}
-      # Secret of the client "trustdeck", read by the realm import on the first start only
+      # Name of the realm and secret of the client "trustdeck", read by the realm import
+      KEYCLOAK_REALM_NAME: ${KEYCLOAK_REALM_NAME:?Set KEYCLOAK_REALM_NAME in trustdeck.env}
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Set KEYCLOAK_CLIENT_SECRET in trustdeck.env}
       KC_HEALTH_ENABLED: true
       KC_METRICS_ENABLED: true
@@ -80,7 +81,8 @@ services:
       - "8081:8080"
       - "8443:8443"
     volumes:
-      # Imported on the first start; skipped once the realm exists
-      - ../src/main/resources/keycloak-realm/development-realm.json:/opt/keycloak/data/import/development-realm.json:ro
+      # Imported on every start if the realm does not exist yet; an existing realm is never changed.
+      # Keycloak requires the file name <realm>-realm.json.
+      - ../src/main/resources/keycloak-realm/realm-template.json:/opt/keycloak/data/import/${KEYCLOAK_REALM_NAME}-realm.json:ro
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro

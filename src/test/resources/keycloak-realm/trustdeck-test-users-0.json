@@ -1,5 +1,5 @@
 {
-  "realm": "development",
+  "realm": "trustdeck-test",
   "users": [
     {
       "id": "3dfb6717-3def-493b-a237-b7345fc42718",
@@ -33,7 +33,7 @@
         }
       ],
       "realmRoles": [
-        "default-roles-development"
+        "default-roles-trustdeck-test"
       ]
     }
   ]

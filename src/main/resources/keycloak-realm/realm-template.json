@@ -1,6 +1,6 @@
 {
-  "id": "development",
-  "realm": "development",
+  "id": "${KEYCLOAK_REALM_NAME}",
+  "realm": "${KEYCLOAK_REALM_NAME}",
   "displayName": "TRUSTDECK",
   "notBefore": 0,
   "defaultSignatureAlgorithm": "RS256",
@@ -55,12 +55,12 @@
         "description": "${role_uma_authorization}",
         "composite": false,
         "clientRole": false,
-        "containerId": "development",
+        "containerId": "${KEYCLOAK_REALM_NAME}",
         "attributes": {}
       },
       {
         "id": "03eb0760-ea2d-490f-8608-402662997979",
-        "name": "default-roles-development",
+        "name": "default-roles-${KEYCLOAK_REALM_NAME}",
         "description": "${role_default-roles}",
         "composite": true,
         "composites": {
@@ -76,7 +76,7 @@
           }
         },
         "clientRole": false,
-        "containerId": "development",
+        "containerId": "${KEYCLOAK_REALM_NAME}",
         "attributes": {}
       },
       {
@@ -85,7 +85,7 @@
         "description": "${role_offline-access}",
         "composite": false,
         "clientRole": false,
-        "containerId": "development",
+        "containerId": "${KEYCLOAK_REALM_NAME}",
         "attributes": {}
       }
     ],
@@ -484,11 +484,11 @@
   ],
   "defaultRole": {
     "id": "03eb0760-ea2d-490f-8608-402662997979",
-    "name": "default-roles-development",
+    "name": "default-roles-${KEYCLOAK_REALM_NAME}",
     "description": "${role_default-roles}",
     "composite": true,
     "clientRole": false,
-    "containerId": "development"
+    "containerId": "${KEYCLOAK_REALM_NAME}"
   },
   "requiredCredentials": [
     "password"
@@ -545,7 +545,7 @@
       "disableableCredentialTypes": [],
       "requiredActions": [],
       "realmRoles": [
-        "default-roles-development"
+        "default-roles-${KEYCLOAK_REALM_NAME}"
       ],
       "clientRoles": {
         "realm-management": [
@@ -586,13 +586,13 @@
       "clientId": "account",
       "name": "${client_account}",
       "rootUrl": "${authBaseUrl}",
-      "baseUrl": "/realms/development/account/",
+      "baseUrl": "/realms/${KEYCLOAK_REALM_NAME}/account/",
       "surrogateAuthRequired": false,
       "enabled": true,
       "alwaysDisplayInConsole": false,
       "clientAuthenticatorType": "client-secret",
       "redirectUris": [
-        "/realms/development/account/*"
+        "/realms/${KEYCLOAK_REALM_NAME}/account/*"
       ],
       "webOrigins": [],
       "notBefore": 0,
@@ -631,13 +631,13 @@
       "clientId": "account-console",
       "name": "${client_account-console}",
       "rootUrl": "${authBaseUrl}",
-      "baseUrl": "/realms/development/account/",
+      "baseUrl": "/realms/${KEYCLOAK_REALM_NAME}/account/",
       "surrogateAuthRequired": false,
       "enabled": true,
       "alwaysDisplayInConsole": false,
       "clientAuthenticatorType": "client-secret",
       "redirectUris": [
-        "/realms/development/account/*"
+        "/realms/${KEYCLOAK_REALM_NAME}/account/*"
       ],
       "webOrigins": [],
       "notBefore": 0,
@@ -807,13 +807,13 @@
       "clientId": "security-admin-console",
       "name": "${client_security-admin-console}",
       "rootUrl": "${authAdminUrl}",
-      "baseUrl": "/admin/development/console/",
+      "baseUrl": "/admin/${KEYCLOAK_REALM_NAME}/console/",
       "surrogateAuthRequired": false,
       "enabled": true,
       "alwaysDisplayInConsole": false,
       "clientAuthenticatorType": "client-secret",
       "redirectUris": [
-        "/admin/development/console/*"
+        "/admin/${KEYCLOAK_REALM_NAME}/console/*"
       ],
       "webOrigins": [
         "+"
