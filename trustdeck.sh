@@ -112,26 +112,27 @@ wait_for_healthy() {
 # only accepts tokens carrying its audience, which this scope adds; without it, the user search in
 # the permission management fails with 401. Runs on every start and changes nothing if the scope
 # is already assigned or does not exist (Keycloak before 26.8.2). Failures only produce a warning.
+# Logs in as the bootstrap admin from trustdeck.env; if that account was replaced, only a warning is shown.
 ensure_admin_api_scope() {
   local server="$1"
   local realm="${KEYCLOAK_REALM_NAME:-}"
   local client="${KEYCLOAK_CLIENT_ID:-trustdeck}"
   local config="/tmp/kcadm-trustdeck.config"
 
-  if [[ -z "$realm" || -z "${KEYCLOAK_ADMIN_USER:-}" || -z "${KEYCLOAK_ADMIN_PASSWORD:-}" ]]; then
+  if [[ -z "$realm" || -z "${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME:-}" || -z "${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:-}" ]]; then
     echo "WARNING: KEYCLOAK_REALM_NAME or the Keycloak admin credentials are not set; skipping the kc-admin-api client scope check."
     return 0
   fi
 
   # kcadm reads the password from KC_CLI_PASSWORD, so it does not appear in the process list
   kcadm() {
-    KC_CLI_PASSWORD="$KEYCLOAK_ADMIN_PASSWORD" $SUDO_DOCKER docker exec -e KC_CLI_PASSWORD "$KEYCLOAK_CONTAINER" \
+    KC_CLI_PASSWORD="$KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD" $SUDO_DOCKER docker exec -e KC_CLI_PASSWORD "$KEYCLOAK_CONTAINER" \
       /opt/keycloak/bin/kcadm.sh "$@" --config "$config"
   }
 
   echo "Checking the kc-admin-api client scope of the client '$client' in the realm '$realm' ..."
-  if ! kcadm config credentials --server "$server" --realm master --user "$KEYCLOAK_ADMIN_USER" >/dev/null 2>&1; then
-    echo "WARNING: Could not log in to Keycloak as '$KEYCLOAK_ADMIN_USER'. If the user search fails with 401, add the"
+  if ! kcadm config credentials --server "$server" --realm master --user "$KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME" >/dev/null 2>&1; then
+    echo "WARNING: Could not log in to Keycloak as '$KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME'. If the user search fails with 401, add the"
     echo "         client scope 'kc-admin-api' to the client '$client' as a default scope in the Keycloak admin console."
     return 0
   fi
