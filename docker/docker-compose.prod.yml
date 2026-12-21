@@ -57,10 +57,14 @@ services:
     networks:
       - trustdeck
     healthcheck:
-      test: ["CMD-SHELL", "curl http://localhost:9000/health/ready"]
+      # Health endpoints are served on the management port below KEYCLOAK_RELATIVE_PATH.
+      # -f makes curl fail on HTTP errors.
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:9000${KEYCLOAK_RELATIVE_PATH}/health/ready"]
       interval: 10s
       timeout: 5s
       retries: 15
+      # The first start, including the realm import, takes a while
+      start_period: 60s
     environment:
       # This configuration assumes a reverse proxy that handles SSL
       KC_HTTP_ENABLED: true

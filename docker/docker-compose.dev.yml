@@ -48,10 +48,13 @@ services:
     networks:
       - trustdeck
     healthcheck:
-      test: ["CMD-SHELL", "curl http://localhost:8080/health/ready"]
+      # Health endpoints are served on the management port. -f makes curl fail on HTTP errors.
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:9000/health/ready"]
       interval: 5s
       timeout: 2s
       retries: 15
+      # The first start, including the realm import, takes a while
+      start_period: 60s
     environment:
       KC_HTTP_ENABLED: false
       KC_HOSTNAME_STRICT: false
