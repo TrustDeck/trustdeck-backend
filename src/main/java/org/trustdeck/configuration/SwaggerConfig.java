@@ -40,7 +40,7 @@ public class SwaggerConfig {
         return new OpenAPI()
             .info(new Info()
                 .title("TrustDeck API")
-                .version("v2.12.2")
+                .version("v2.13.0")
                 .description("Scalable trusted third party services for registration and pseudonymization of biomedical data."));
     }
 }

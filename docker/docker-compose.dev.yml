@@ -24,15 +24,13 @@ services:
       POSTGRES_USER: ${DATABASE_TRUSTDECK_USER}
       POSTGRES_PASSWORD: ${DATABASE_TRUSTDECK_PASSWORD}
       POSTGRES_DB: trustdeck
-      # Used to replace the example realm's public client secret during the initialization
-      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID}
-      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
-      KEYCLOAK_REALM_NAME: ${KEYCLOAK_REALM_NAME}
+      # Owner of the database "keycloak", created during the initialization
+      DATABASE_KEYCLOAK_USER: ${DATABASE_KEYCLOAK_USER}
+      DATABASE_KEYCLOAK_PASSWORD: ${DATABASE_KEYCLOAK_PASSWORD}
       TZ: Europe/Berlin
     volumes:
       - ../src/main/resources/db/trustdeck-example.sql:/docker-entrypoint-initdb.d/trustdeck-example.sql
-      - ../src/main/resources/db/keycloak-example.sql:/docker-entrypoint-initdb.d/keycloak-example.sql
-      - ../src/main/resources/db/keycloak-rotate-client-secret.sh:/docker-entrypoint-initdb.d/keycloak-rotate-client-secret.sh
+      - ../src/main/resources/db/keycloak-create-database.sh:/docker-entrypoint-initdb.d/keycloak-create-database.sh
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
       - trustdeck_postgresql_data:/var/lib/postgresql
@@ -50,10 +48,13 @@ services:
     networks:
       - trustdeck
     healthcheck:
-      test: ["CMD-SHELL", "curl http://localhost:8080/health/ready"]
+      # Health endpoints are served on the management port. -f makes curl fail on HTTP errors.
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:9000/health/ready"]
       interval: 5s
       timeout: 2s
       retries: 15
+      # The first start, including the realm import, takes a while
+      start_period: 60s
     environment:
       KC_HTTP_ENABLED: false
       KC_HOSTNAME_STRICT: false
@@ -65,16 +66,21 @@ services:
       KC_DB_USERNAME: ${DATABASE_KEYCLOAK_USER}
       KC_DB_PASSWORD: ${DATABASE_KEYCLOAK_PASSWORD}
       KC_DB_SCHEMA: public
-      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USER}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # Temporary administrator, created on the first start only
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME:?Set KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME in trustdeck.env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:?Set KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD in trustdeck.env}
+      # Secret of the client "trustdeck", read by the realm import on the first start only
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Set KEYCLOAK_CLIENT_SECRET in trustdeck.env}
       KC_HEALTH_ENABLED: true
       KC_METRICS_ENABLED: true
       KC_FEATURES: docker,token-exchange,preview
     # Do not use this in production see this: https://www.keycloak.org/server/containers
-    command: start-dev
+    command: start-dev --import-realm
     ports:
       - "8081:8080"
       - "8443:8443"
     volumes:
+      # Imported on the first start; skipped once the realm exists
+      - ../src/main/resources/keycloak-realm/development-realm.json:/opt/keycloak/data/import/development-realm.json:ro
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
