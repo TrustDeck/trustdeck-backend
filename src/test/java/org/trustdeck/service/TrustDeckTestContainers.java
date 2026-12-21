@@ -101,6 +101,7 @@ public final class TrustDeckTestContainers {
             .withEnv("KC_HOSTNAME_STRICT", "false")
             .withEnv("KEYCLOAK_REALM_NAME", REALM)
             .withEnv("KEYCLOAK_CLIENT_SECRET", CLIENT_SECRET)
+            .withEnv("TRUSTDECK_FRONTEND_URL", "http://localhost:5173")
             // Keycloak requires the file names <realm>-realm.json and <realm>-users-<n>.json
             .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak-realm/realm-template.json"), "/opt/keycloak/data/import/" + REALM + "-realm.json")
             .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak-realm/" + REALM + "-users-0.json"), "/opt/keycloak/data/import/" + REALM + "-users-0.json")

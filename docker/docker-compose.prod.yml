@@ -84,9 +84,11 @@ services:
       # Temporary administrator, created on the first start only
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME:?Set KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME in trustdeck.env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:?Set KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD in trustdeck.env}
-      # Name of the realm and secret of the client "trustdeck", read by the realm import
+      # Name of the realm, secret of the client "trustdeck" and URL of the frontend (client "frontend"),
+      # read by the realm import. Without a frontend URL, its redirect URIs are relative to Keycloak's host.
       KEYCLOAK_REALM_NAME: ${KEYCLOAK_REALM_NAME:?Set KEYCLOAK_REALM_NAME in trustdeck.env}
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Set KEYCLOAK_CLIENT_SECRET in trustdeck.env}
+      TRUSTDECK_FRONTEND_URL: ${TRUSTDECK_FRONTEND_URL:-}
       KC_HEALTH_ENABLED: true
       KC_METRICS_ENABLED: true
       KC_FEATURES: docker,token-exchange
