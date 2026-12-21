@@ -108,19 +108,75 @@ wait_for_healthy() {
   return 1
 }
 
-# Gives the TrustDeck client the client scope "kc-admin-api". Since Keycloak 26.8.2, the admin API
-# only accepts tokens carrying its audience, which this scope adds; without it, the user search in
-# the permission management fails with 401. Runs on every start and changes nothing if the scope
-# is already assigned or does not exist (Keycloak before 26.8.2). Failures only produce a warning.
-# Logs in as the bootstrap admin from trustdeck.env; if that account was replaced, only a warning is shown.
-ensure_admin_api_scope() {
+# Percent-encodes a value for use as one segment of a URL path.
+urlencode() {
+  local value="$1" encoded="" char i
+  for ((i = 0; i < ${#value}; i++)); do
+    char="${value:i:1}"
+    case "$char" in
+      [a-zA-Z0-9.~_-]) encoded+="$char" ;;
+      *) printf -v char '%%%02X' "'$char"; encoded+="$char" ;;
+    esac
+  done
+  printf '%s' "$encoded"
+}
+
+# Checks that the realm named in KEYCLOAK_REALM_NAME exists. The backend accepts only tokens of
+# this realm, so a missing realm is an error. Uses Keycloak's public discovery endpoint, which
+# needs no admin login.
+check_keycloak_realm() {
   local server="$1"
   local realm="${KEYCLOAK_REALM_NAME:-}"
+  local status mentioned
+
+  if [[ -z "$realm" ]]; then
+    echo "ERROR: KEYCLOAK_REALM_NAME is not set in $ENV_FILE."
+    return 1
+  fi
+
+  status="$($SUDO_DOCKER docker exec "$KEYCLOAK_CONTAINER" curl -s -o /dev/null -w '%{http_code}' \
+    "$server/realms/$(urlencode "$realm")/.well-known/openid-configuration" 2>/dev/null || true)"
+
+  case "$status" in
+    200)
+      echo "The Keycloak realm '$realm' exists."
+      ;;
+    404)
+      echo "ERROR: The Keycloak realm '$realm' (KEYCLOAK_REALM_NAME in trustdeck.env) does not exist."
+      mentioned="$($SUDO_DOCKER docker logs "$KEYCLOAK_CONTAINER" 2>&1 \
+        | grep -oE "Realm '[^']+' (imported|already exists)|File name / realm name mismatch.*" | sort -u | paste -sd ';' - || true)"
+      if [[ -n "$mentioned" ]]; then
+        echo "       Keycloak's log says: ${mentioned//;/; }"
+      fi
+      echo "       Keycloak creates this realm on every start if it is missing. Check the Keycloak log for errors"
+      echo "       (${SUDO_DOCKER:+$SUDO_DOCKER }docker logs $KEYCLOAK_CONTAINER). If TrustDeck should use an existing realm,"
+      echo "       set KEYCLOAK_REALM_NAME to its name."
+      return 1
+      ;;
+    *)
+      echo "ERROR: Could not check the Keycloak realm '$realm' at $server (HTTP status: ${status:-none})."
+      echo "       Check the Keycloak log (${SUDO_DOCKER:+$SUDO_DOCKER }docker logs $KEYCLOAK_CONTAINER)."
+      return 1
+      ;;
+  esac
+}
+
+# Checks that the client KEYCLOAK_CLIENT_ID exists in the realm and gives it the client scope
+# "kc-admin-api". Since Keycloak 26.8.2, the admin API only accepts tokens carrying its audience,
+# which this scope adds; without it, the user search in the permission management fails with 401.
+# Logs in as the bootstrap admin from trustdeck.env. If that is not possible (for example, because
+# the temporary admin was replaced), both checks are skipped with a warning. A missing client is an
+# error; a failure to configure the optional client scope is only a warning. Changes nothing if the
+# scope is already assigned.
+ensure_admin_api_scope() {
+  local server="$1"
+  local realm="$KEYCLOAK_REALM_NAME"
   local client="${KEYCLOAK_CLIENT_ID:-trustdeck}"
   local config="/tmp/kcadm-trustdeck.config"
+  local output client_id scope_id result=0
 
-  if [[ -z "$realm" || -z "${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME:-}" || -z "${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:-}" ]]; then
-    echo "WARNING: KEYCLOAK_REALM_NAME or the Keycloak admin credentials are not set; skipping the kc-admin-api client scope check."
+  if [[ -z "${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME:-}" || -z "${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:-}" ]]; then
+    echo "WARNING: The Keycloak admin credentials are not set; skipping the check of the client '$client'."
     return 0
   fi
 
@@ -130,32 +186,50 @@ ensure_admin_api_scope() {
       /opt/keycloak/bin/kcadm.sh "$@" --config "$config"
   }
 
-  echo "Checking the kc-admin-api client scope of the client '$client' in the realm '$realm' ..."
+  echo "Checking the client '$client' and its client scope 'kc-admin-api' in the realm '$realm' ..."
   if ! kcadm config credentials --server "$server" --realm master --user "$KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME" >/dev/null 2>&1; then
-    echo "WARNING: Could not log in to Keycloak as '$KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME'. If the user search fails with 401, add the"
-    echo "         client scope 'kc-admin-api' to the client '$client' as a default scope in the Keycloak admin console."
+    echo "WARNING: Could not log in to Keycloak as '$KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME', so the client '$client' was not checked."
+    echo "         This is expected once the temporary administrator has been replaced. If the user search fails"
+    echo "         with 401, add the client scope 'kc-admin-api' to the client '$client' as a default scope."
     return 0
   fi
 
-  local scope_id client_id
-  scope_id="$(kcadm get client-scopes -r "$realm" --fields id,name --format csv --noquotes 2>/dev/null \
-    | awk -F, '$2 == "kc-admin-api" {print $1}')"
-  client_id="$(kcadm get clients -r "$realm" -q clientId="$client" --fields id --format csv --noquotes 2>/dev/null | head -n 1)"
-
-  if [[ -z "$scope_id" ]]; then
+  # Every kcadm call below is checked, so that a failure ends with a message instead of stopping the script.
+  if ! output="$(kcadm get clients -r "$realm" -q clientId="$client" --fields id,clientId --format csv --noquotes 2>&1)"; then
+    echo "ERROR: Could not read the clients of the realm '$realm': $output"
+    result=1
+  elif ! client_id="$(awk -F, -v c="$client" '$2 == c {print $1}' <<<"$output")" || [[ -z "$client_id" ]]; then
+    echo "ERROR: The client '$client' (KEYCLOAK_CLIENT_ID in trustdeck.env) does not exist in the realm '$realm'."
+    echo "       Create it in the Keycloak admin console, or set KEYCLOAK_CLIENT_ID to the client TrustDeck uses."
+    result=1
+  elif ! output="$(kcadm get client-scopes -r "$realm" --fields id,name --format csv --noquotes 2>&1)"; then
+    echo "WARNING: Could not read the client scopes of the realm '$realm': $output"
+  elif ! scope_id="$(awk -F, '$2 == "kc-admin-api" {print $1}' <<<"$output")" || [[ -z "$scope_id" ]]; then
     echo "The client scope 'kc-admin-api' does not exist in this Keycloak version; nothing to do."
-  elif [[ -z "$client_id" ]]; then
-    echo "WARNING: The client '$client' was not found in the realm '$realm'."
-  elif kcadm get "clients/$client_id/default-client-scopes" -r "$realm" --fields name --format csv --noquotes 2>/dev/null \
-      | grep -qx "kc-admin-api"; then
+  elif ! output="$(kcadm get "clients/$client_id/default-client-scopes" -r "$realm" --fields name --format csv --noquotes 2>&1)"; then
+    echo "WARNING: Could not read the client scopes of the client '$client': $output"
+  elif grep -qx "kc-admin-api" <<<"$output"; then
     echo "The client '$client' already has the client scope 'kc-admin-api'."
-  elif kcadm update "clients/$client_id/default-client-scopes/$scope_id" -r "$realm" >/dev/null 2>&1; then
+  elif output="$(kcadm update "clients/$client_id/default-client-scopes/$scope_id" -r "$realm" 2>&1)"; then
     echo "Added the client scope 'kc-admin-api' to the client '$client'."
   else
-    echo "WARNING: Could not add the client scope 'kc-admin-api' to the client '$client'; add it in the Keycloak admin console."
+    echo "WARNING: Could not add the client scope 'kc-admin-api' to the client '$client': $output"
+    echo "         Add it in the Keycloak admin console as a default scope."
   fi
 
   $SUDO_DOCKER docker exec "$KEYCLOAK_CONTAINER" rm -f "$config" >/dev/null 2>&1 || true
+  return "$result"
+}
+
+# Checks the Keycloak configuration TrustDeck needs and stops the start with an explanation if
+# the realm or the client is missing. PostgreSQL and Keycloak keep running.
+check_keycloak() {
+  local server="$1"
+  if ! check_keycloak_realm "$server" || ! ensure_admin_api_scope "$server"; then
+    echo "The start was stopped because the Keycloak configuration is incomplete. PostgreSQL and Keycloak"
+    echo "are still running. Fix the problem above and run this command again."
+    exit 1
+  fi
 }
 
 wait_for_host_port() {
@@ -285,7 +359,7 @@ start_dev() {
   # Wait for DB + Keycloak to be ready
   wait_for_healthy "$POSTGRES_CONTAINER"
   wait_for_healthy "$KEYCLOAK_CONTAINER"
-  ensure_admin_api_scope "http://localhost:8080"
+  check_keycloak "http://localhost:8080"
 
   echo "Running backend via Maven ..."
 
@@ -322,7 +396,7 @@ start_prod() {
     up -d --build "$KEYCLOAK_CONTAINER"
 
   wait_for_healthy "$KEYCLOAK_CONTAINER"
-  ensure_admin_api_scope "http://localhost:8081${KEYCLOAK_RELATIVE_PATH:-}"
+  check_keycloak "http://localhost:8081${KEYCLOAK_RELATIVE_PATH:-}"
 
   echo "Building/recreating TrustDeck backend container with the freshly generated JAR ..."
   $SUDO_DOCKER docker compose \

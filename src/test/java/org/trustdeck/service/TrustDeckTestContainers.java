@@ -58,8 +58,11 @@ public final class TrustDeckTestContainers {
     /** The database password used inside the test containers. */
     private static final String DATABASE_PASSWORD = "trustdeck-test";
 
-    /** The Keycloak realm from the realm file. */
-    private static final String REALM = "development";
+    /**
+     * The Keycloak realm, created from the realm template. Deliberately not the "development" of the
+     * example settings, so that the tests also cover other realm names.
+     */
+    private static final String REALM = "trustdeck-test";
 
     /** The Keycloak client from the realm file. */
     private static final String CLIENT_ID = "trustdeck";
@@ -96,9 +99,11 @@ public final class TrustDeckTestContainers {
             .withEnv("KC_DB_PASSWORD", DATABASE_PASSWORD)
             .withEnv("KC_DB_SCHEMA", "public")
             .withEnv("KC_HOSTNAME_STRICT", "false")
+            .withEnv("KEYCLOAK_REALM_NAME", REALM)
             .withEnv("KEYCLOAK_CLIENT_SECRET", CLIENT_SECRET)
-            .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak-realm/development-realm.json"), "/opt/keycloak/data/import/development-realm.json")
-            .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak-realm/development-users-0.json"), "/opt/keycloak/data/import/development-users-0.json")
+            // Keycloak requires the file names <realm>-realm.json and <realm>-users-<n>.json
+            .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak-realm/realm-template.json"), "/opt/keycloak/data/import/" + REALM + "-realm.json")
+            .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak-realm/" + REALM + "-users-0.json"), "/opt/keycloak/data/import/" + REALM + "-users-0.json")
             .withCommand("start-dev", "--import-realm")
             .withExposedPorts(8080)
             .waitingFor(Wait.forHttp("/realms/" + REALM).forPort(8080).withStartupTimeout(Duration.ofMinutes(3)));
