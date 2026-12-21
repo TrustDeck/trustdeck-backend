@@ -61,5 +61,14 @@ RUN keytool -import -alias OrgRootCA -file /etc/pki/ca-trust/source/anchors/org_
 COPY src/main/resources/keycloak-themes/ /opt/keycloak/themes/
 RUN chmod -R a+rX /opt/keycloak/themes
 
+# The realm template, imported on every start if the realm does not exist yet. It is copied into
+# the image with fixed permissions instead of being mounted, so that Keycloak (user 1000) can read
+# it whoever owns the checkout. Keycloak requires the file name <realm>-realm.json.
+ARG KEYCLOAK_REALM_NAME
+RUN test -n "$KEYCLOAK_REALM_NAME" || { echo "The build argument KEYCLOAK_REALM_NAME is not set." >&2; exit 1; }
+# Create the folder first: COPY --chmod would give a folder it creates the file's mode, without x.
+RUN mkdir -p /opt/keycloak/data/import && chmod 755 /opt/keycloak/data/import
+COPY --chmod=0444 src/main/resources/keycloak-realm/realm-template.json /opt/keycloak/data/import/${KEYCLOAK_REALM_NAME}-realm.json
+
 # Run Keycloak as the non-root user from the base image.
 USER 1000
